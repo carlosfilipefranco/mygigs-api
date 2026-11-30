@@ -124,8 +124,12 @@ async function agenda(identifier, page = 1, period = 'upcoming') {
 		WHERE NOT EXISTS (SELECT 1 FROM event_gig eg WHERE eg.gig_id=g.id)
 		AND EXISTS (SELECT 1 FROM gig_promoter gp WHERE gp.entity_id=g.id AND gp.promoter_id=?)
 		UNION ALL
-		SELECT 'event', e.id, e.name, e.slug, e.image, DATE_FORMAT(e.date, '%Y-%m-%d'), DATE_FORMAT(e.date, '%Y-%m-%d'), v.name, c.name
+		SELECT 'event', e.id, e.name, e.slug, COALESCE(NULLIF(e.image, ''), headliner.image), DATE_FORMAT(e.date, '%Y-%m-%d'), DATE_FORMAT(e.date, '%Y-%m-%d'), v.name, c.name
 		FROM event e LEFT JOIN venue v ON v.id=e.venue_id LEFT JOIN city c ON c.id=v.city_id
+		LEFT JOIN artist headliner ON e.type=1 AND headliner.id=COALESCE(e.headliner_artist_id, (
+			SELECT MIN(g.artist_id) FROM event_gig eg INNER JOIN gig g ON g.id=eg.gig_id
+			WHERE eg.event_id=e.id HAVING COUNT(DISTINCT g.artist_id)=1
+		))
 		WHERE NOT EXISTS (SELECT 1 FROM edition_event ee WHERE ee.event_id=e.id)
 		AND (EXISTS (SELECT 1 FROM event_promoter ep WHERE ep.entity_id=e.id AND ep.promoter_id=?)
 		OR EXISTS (SELECT 1 FROM event_gig eg INNER JOIN gig_promoter gp ON gp.entity_id=eg.gig_id WHERE eg.event_id=e.id AND gp.promoter_id=?))
