@@ -75,4 +75,5 @@ node_modules/
 # Private snapshots created before reviewed catalogue corrections.
 /.backups/
 /reports
-/docs
+/docs/*
+!/docs/promoters-tickets.md

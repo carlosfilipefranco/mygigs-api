@@ -1,0 +1,9 @@
+const router = require('express').Router();
+const promoter = require('../services/promoter');
+const { requireAdmin } = require('../middleware/auth');
+router.get('/', async (req, res, next) => { try { res.json(await promoter.list(req.query.page, req.query.search)); } catch (error) { next(error); } });
+router.post('/', requireAdmin, async (req, res, next) => { try { res.status(201).json(await promoter.save(null, req.body)); } catch (error) { next(error); } });
+router.get('/:id', async (req, res, next) => { try { res.json(await promoter.get(req.params.id)); } catch (error) { next(error); } });
+router.put('/:id', requireAdmin, async (req, res, next) => { try { res.json(await promoter.save(req.params.id, req.body)); } catch (error) { next(error); } });
+router.get('/:id/agenda', async (req, res, next) => { try { await promoter.get(req.params.id); res.json(await promoter.agenda(req.params.id, req.query.page, req.query.period)); } catch (error) { next(error); } });
+module.exports = router;

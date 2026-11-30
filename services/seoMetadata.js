@@ -7,6 +7,11 @@ const dateFormatter = new Intl.DateTimeFormat("pt-PT", { day: "numeric", month: 
 
 // Only public catalogue fields are selected; these queries never load user activity.
 const sources = {
+	promotoras: {
+		slug: true, alias: "p",
+		select: "p.id, p.name, p.slug, p.image, p.city, p.description, p.email, p.website, p.social_links",
+		from: "promoter p"
+	},
 	concertos: {
 		slug: false, alias: "g",
 		select: `g.id, DATE_FORMAT(g.date, '%Y-%m-%d') AS date, a.name, a.image, a.type,
@@ -101,6 +106,9 @@ function makePage(type, row, siteOrigin, apiOrigin) {
 		title = [name, text(row.venue), schedule].filter(Boolean).join(" · ");
 		summary = `${kind} de ${name}${place ? ` em ${place}` : ""}. ${date ? `Data: ${date}.` : `${schedule}.`} Consulta os detalhes, o alinhamento e as fotografias desta atuação.`;
 		links.push({ path: `/artistas/${identifier({ id: row.artist_id, slug: row.artist_slug, name })}`, label: name });
+	} else if (type === "promotoras") {
+		title = `${name} · Promotora e agenda`;
+		summary = text(row.description) || `${name}${row.city ? `, em ${text(row.city)}` : ""}: conhece esta promotora, consulta a sua agenda de concertos e eventos e encontra os seus contactos Na Grade.`;
 	} else if (type === "artistas") {
 		title = `${name} · ${Number(row.type) === 2 ? "Espetáculos" : "Concertos"} e histórico`;
 		const total = Number(row.total) || 0;
@@ -126,7 +134,11 @@ function makePage(type, row, siteOrigin, apiOrigin) {
 	const description = summary.length > 190 ? `${summary.slice(0, 186).replace(/\s+\S*$/, "")}…` : summary;
 	return {
 		path, aliases, title: `${title} | Na Grade`, description, image, heading: name, summary, links,
-		structuredData: { "@context": "https://schema.org", "@type": "WebPage", name: title, description, url: `${siteOrigin}${path}`, image, inLanguage: "pt-PT", isPartOf: { "@type": "WebSite", name: "Na Grade", url: `${siteOrigin}/` } }
+		structuredData: { "@context": "https://schema.org", "@type": "WebPage", name: title, description, url: `${siteOrigin}${path}`, image, inLanguage: "pt-PT", ...(type === "promotoras" ? { mainEntity: {
+			"@type": "Organization", "@id": `${siteOrigin}${path}#organization`, name, description,
+			url: `${siteOrigin}${path}`, ...(row.image ? { logo: image } : {}), ...(row.email ? { email: row.email } : {}),
+			sameAs: [row.website, ...(typeof row.social_links === 'string' ? JSON.parse(row.social_links) : row.social_links || []).map(link => link.url)].filter(Boolean)
+		} } : {}), isPartOf: { "@type": "WebSite", name: "Na Grade", url: `${siteOrigin}/` } }
 	};
 }
 
@@ -145,7 +157,17 @@ async function getAllPageMetadata(siteUrl, apiUrl) {
 		const rows = await rowsFor(type);
 		return rows.map(row => makePage(type, row, siteOrigin, apiOrigin));
 	}));
-	return { siteOrigin, pages: groups.flat() };
+	const pages = groups.flat();
+	const byNumericPath = new Map();
+	for (const page of pages) for (const path of [page.path, ...page.aliases]) byNumericPath.set(path, page);
+	for (const [entity, catalogue] of [['gig', 'concertos'], ['event', 'eventos'], ['edition', 'edicoes'], ['festival', 'festivais']]) {
+		const associations = await db.query(`SELECT ep.entity_id, p.id, p.name, p.slug FROM ${entity}_promoter ep INNER JOIN promoter p ON p.id=ep.promoter_id`);
+		for (const row of associations) {
+			const page = byNumericPath.get(`/${catalogue}/${row.entity_id}`);
+			if (page) page.links.push({ path: `/promotoras/${identifier(row)}`, label: row.name });
+		}
+	}
+	return { siteOrigin, pages };
 }
 
 async function getPageMetadata(pagePath, siteUrl, apiUrl) {
