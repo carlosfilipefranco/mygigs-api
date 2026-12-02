@@ -1,3 +1,4 @@
+const { festivalName } = require("./concertFestival");
 const db = require('./db');
 const { catalogFilter, gigDates, eventDates } = require('./catalogFilters');
 const reviewPreview = require('./reviewPreview');
@@ -22,7 +23,7 @@ function selection(kind, type, userId, geography = {}, { target = null, search =
 			params.push(...Array(3).fill(`%${search}%`));
 		}
 		params.push(...geo.params);
-		return db.query(`SELECT 'gig' AS kind, g.id, a.name AS title, a.image,
+		return db.query(`SELECT 'gig' AS kind, g.id, a.name AS title, a.image, ${festivalName('g.id')} AS festival_name,
 			DATE_FORMAT(g.date, '%Y-%m-%d') AS date, DATE_FORMAT(${editionDate('g')}, '%Y-%m-%d') AS edition_date,
 			COALESCE((SELECT va.name FROM venue_alias va WHERE va.id = g.venue_alias_id AND va.venue_id = v.id), v.name) AS venue,
 			c.name AS city, COALESCE(ug.status, 'not_going') AS status
@@ -48,7 +49,7 @@ function selection(kind, type, userId, geography = {}, { target = null, search =
 			params.push(...Array(5).fill(`%${search}%`));
 		}
 		params.push(...geo.params);
-		return db.query(`SELECT ? AS kind, gm.id, g.id AS gig_id, a.name AS title,
+		return db.query(`SELECT ? AS kind, gm.id, g.id AS gig_id, a.name AS title, ${festivalName('g.id')} AS festival_name,
 			gm.url AS image, gm.url, u.name AS user_name,
 			DATE_FORMAT(g.date, '%Y-%m-%d') AS date,
 			COALESCE((SELECT va.name FROM venue_alias va WHERE va.id = g.venue_alias_id AND va.venue_id = v.id), v.name) AS venue, c.name AS city
@@ -124,7 +125,7 @@ async function recentAdditions(geography = {}) {
 	const artists = await db.query(`SELECT g.artist_id, MAX(g.id) AS latest_id ${joins}
 		WHERE ${where} GROUP BY g.artist_id ORDER BY latest_id DESC LIMIT 4`, geo.params);
 	if (!artists.length) return { data: [] };
-	const rows = await db.query(`SELECT g.id, g.artist_id, a.name AS artist, a.slug AS artist_slug, a.image,
+	const rows = await db.query(`SELECT g.id, g.artist_id, a.name AS artist, a.slug AS artist_slug, a.image, ${festivalName('g.id')} AS festival_name,
 		DATE_FORMAT(g.date, '%Y-%m-%d') AS date,
 		DATE_FORMAT(${editionDate('g')}, '%Y-%m-%d') AS edition_date_start,
 		DATE_FORMAT(${editionDate('g', 'date_end')}, '%Y-%m-%d') AS edition_date_end,

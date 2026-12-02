@@ -1,3 +1,4 @@
+const { festivalName } = require("./concertFestival");
 const db = require("./db");
 const registration = require("./registration");
 const { getUserPhotos } = require("./userPhotos");
@@ -217,7 +218,7 @@ async function getPublicProfile(publicId) {
 		),
 		db.query(
 			`
-			SELECT gig.id, gig.date, artist.id AS artist_id, artist.name AS artist, artist.slug AS artist_slug,
+			SELECT gig.id, gig.date, ${festivalName()} AS festival_name, artist.id AS artist_id, artist.name AS artist, artist.slug AS artist_slug,
 			       ${editionDate()} AS edition_date_start, ${editionDate("gig", "date_end")} AS edition_date_end,
 			       artist.image, COALESCE((SELECT vn.name FROM venue_alias vn WHERE vn.id = gig.venue_alias_id AND vn.venue_id = venue.id), venue.name) AS venue, city.name AS city
 			FROM user_gig
@@ -236,7 +237,7 @@ async function getPublicProfile(publicId) {
 		),
 		db.query(
 			`
-			SELECT gig.id, gig.date, artist.id AS artist_id, artist.name AS artist, artist.slug AS artist_slug,
+			SELECT gig.id, gig.date, ${festivalName()} AS festival_name, artist.id AS artist_id, artist.name AS artist, artist.slug AS artist_slug,
 			       ${editionDate()} AS edition_date_start, ${editionDate("gig", "date_end")} AS edition_date_end,
 			       artist.image, COALESCE((SELECT vn.name FROM venue_alias vn WHERE vn.id = gig.venue_alias_id AND vn.venue_id = venue.id), venue.name) AS venue, city.name AS city
 			FROM user_gig
@@ -313,7 +314,7 @@ async function getCountryGigs(publicId, countryCode, page = 1) {
 	const pageSize = 20;
 	const pages = Math.ceil(total / pageSize);
 	const pageNumber = Math.min(requestedPage, Math.max(1, pages));
-	const gigs = await db.query(`SELECT gig.id, gig.date, artist.name AS artist, artist.image,
+	const gigs = await db.query(`SELECT gig.id, gig.date, ${festivalName()} AS festival_name, artist.name AS artist, artist.image,
 		COALESCE(va.name, venue.name) AS venue, city.name AS city
 		FROM gig INNER JOIN city ON city.id = gig.city_id
 		INNER JOIN artist ON artist.id = gig.artist_id

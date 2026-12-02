@@ -1,3 +1,4 @@
+const { festivalName } = require("./concertFestival");
 const notifications = require("./notifications");
 const db = require("./db");
 const { catalogFilter, gigDates, eventDates } = require("./catalogFilters");
@@ -187,6 +188,7 @@ async function getMultiple(userId, page = 1, search = null, favorite = null, typ
 		`
 		SELECT
 			gig.id,
+			${festivalName()} AS festival_name,
 			UNIX_TIMESTAMP(gig.created_at) * 1000 AS created_at_ms,
 			gig.date,
 			${editionDate()} AS edition_date_start, ${editionDate("gig", "date_end")} AS edition_date_end,
@@ -968,7 +970,7 @@ async function getLatestMedia(type = "1", geography = {}) {
 	const geo = catalogFilter(geography, "g.city_id", ...gigDates('g'));
 	const latest = (mediaType, limit) => db.query(
 		`SELECT gm.id, gm.url, u.public_id AS user_public_id, u.name AS user_name,
-		        g.id AS gig_id, g.date, a.name AS artist, COALESCE((SELECT vn.name FROM venue_alias vn WHERE vn.id = g.venue_alias_id AND vn.venue_id = v.id), v.name) AS venue
+		        g.id AS gig_id, g.date, ${festivalName("g.id")} AS festival_name, a.name AS artist, COALESCE((SELECT vn.name FROM venue_alias vn WHERE vn.id = g.venue_alias_id AND vn.venue_id = v.id), v.name) AS venue
 		 FROM gig_media gm
 		 INNER JOIN gig g ON g.id = gm.gig_id
 		 INNER JOIN artist a ON a.id = g.artist_id

@@ -1,3 +1,4 @@
+const { festivalName } = require("./concertFestival");
 const db = require("./db");
 const { geographyFilter } = require("./geography");
 const { dateRangeFilter, gigDates } = require("./catalogFilters");
@@ -73,7 +74,7 @@ async function get(id, { page = 1, scope = "all", type = 1, userId = null } = {}
 	const params = [userId, resolved.id, gigType];
 	if (scope === "mine") params.push(userId);
 	// Uma única relação com evento por concerto evita duplicações entre páginas.
-	const gigs = await db.query(`SELECT gig.id, gig.date, ${editionDate()} AS edition_date_start, ${editionDate("gig", "date_end")} AS edition_date_end, event.id AS event_id, event.name AS event_name, event.slug AS event_slug,
+	const gigs = await db.query(`SELECT gig.id, gig.date, ${festivalName()} AS festival_name, ${editionDate()} AS edition_date_start, ${editionDate("gig", "date_end")} AS edition_date_end, event.id AS event_id, event.name AS event_name, event.slug AS event_slug,
 		artist.name AS artist, artist.image, artist.id AS artist_id, artist.slug AS artist_slug,
 		COALESCE(va.name, venue.name) AS venue, venue.name AS venue_current_name, city.name AS city,
 		${saved} AS is_saved, (gig.date < CURDATE()) AS is_past

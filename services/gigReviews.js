@@ -1,3 +1,4 @@
+const { festivalName } = require("./concertFestival");
 const db = require("./db");
 const { catalogFilter, gigDates } = require("./catalogFilters");
 
@@ -26,6 +27,7 @@ async function getReviews({ type = 1, geography = {}, eventId = null, mediaId = 
 			COALESCE(hg.id, g.id) AS reference_gig_id, DATE_FORMAT(COALESCE(hg.date, g.date), '%Y-%m-%d') AS date,
 			COALESCE(ha.name, a.name) AS artist, COALESCE(ha.image, a.image) AS artist_image,
 			e.id AS event_id, e.name AS event_name, e.slug AS event_slug,
+			${festivalName("COALESCE(hg.id, g.id)")} AS festival_name,
 			COALESCE((SELECT va.name FROM venue_alias va WHERE va.id = COALESCE(hg.venue_alias_id, g.venue_alias_id) AND va.venue_id = v.id), v.name) AS venue,
 			c.name AS city, ${articleKey} AS article_key,
 			CASE WHEN hg.id = g.id THEN 0 ELSE 1 END AS headliner_priority, g.position
@@ -48,7 +50,7 @@ async function getReviews({ type = 1, geography = {}, eventId = null, mediaId = 
 		FROM candidates
 	)
 	SELECT id, url, gig_id, reference_gig_id, user_public_id, user_name, date, artist, artist_image,
-		event_id, event_name, event_slug, venue, city
+		event_id, event_name, event_slug, festival_name, venue, city
 	FROM ranked WHERE article_rank = 1
 	ORDER BY ${recent ? "latest_media_id DESC, id DESC" : "date DESC, reference_gig_id DESC, id DESC"}
 	LIMIT ${limit} OFFSET ${offset}`, params);

@@ -1,3 +1,4 @@
+const { festivalName } = require("./concertFestival");
 const db = require("./db");
 const { slugify, extractNumericId } = require("./slug");
 
@@ -14,7 +15,7 @@ const sources = {
 	},
 	concertos: {
 		slug: false, alias: "g",
-		select: `g.id, DATE_FORMAT(g.date, '%Y-%m-%d') AS date, a.name, a.image, a.type,
+		select: `g.id, DATE_FORMAT(g.date, '%Y-%m-%d') AS date, a.name, a.image, a.type, ${festivalName('g.id')} AS festival_name,
 			COALESCE(va.name, v.name) AS venue, c.name AS city, a.id AS artist_id, a.slug AS artist_slug, v.id AS venue_id,
 			DATE_FORMAT(period.date_start, '%Y-%m-%d') AS edition_date_start,
 			DATE_FORMAT(period.date_end, '%Y-%m-%d') AS edition_date_end`,
@@ -103,8 +104,8 @@ function makePage(type, row, siteOrigin, apiOrigin) {
 	if (type === "concertos") {
 		const kind = Number(row.type) === 2 ? "Espetáculo" : "Concerto";
 		const schedule = date || `Dia por anunciar${row.edition_date_start ? ` · ${formatPeriod(row.edition_date_start, row.edition_date_end)}` : ""}`;
-		title = [name, text(row.venue), schedule].filter(Boolean).join(" · ");
-		summary = `${kind} de ${name}${place ? ` em ${place}` : ""}. ${date ? `Data: ${date}.` : `${schedule}.`} Consulta os detalhes, o alinhamento e as fotografias desta atuação.`;
+		title = [name, text(row.festival_name) || text(row.venue), schedule].filter(Boolean).join(" · ");
+		summary = `${kind} de ${name}${row.festival_name ? `, integrado em ${text(row.festival_name)}` : ""}${place ? ` em ${place}` : ""}. ${date ? `Data: ${date}.` : `${schedule}.`} Consulta os detalhes, o alinhamento e as fotografias desta atuação.`;
 		links.push({ path: `/artistas/${identifier({ id: row.artist_id, slug: row.artist_slug, name })}`, label: name });
 	} else if (type === "promotoras") {
 		title = `${name} · Promotora e agenda`;
