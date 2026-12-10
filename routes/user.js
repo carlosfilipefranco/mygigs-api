@@ -6,6 +6,7 @@ const { requireAuth } = require("../middleware/auth");
 const passwordReset = require("../services/passwordReset");
 const registration = require("../services/registration");
 const requestLimit = require("../middleware/requestLimit");
+const { getMemories } = require("../services/userMemories");
 
 const recoveryLimit = requestLimit({ max: 10, windowMs: 15 * 60 * 1000, key: req => req.ip });
 const resetLimit = requestLimit({ max: 30, windowMs: 15 * 60 * 1000, key: req => req.ip });
@@ -108,6 +109,15 @@ router.post("/session", requireAuth, async function (req, res, next) {
 		}
 		res.set("Cache-Control", "no-store");
 		res.json({ ...currentUser, token: authService.generateToken(currentUser) });
+	} catch (err) {
+		next(err);
+	}
+});
+
+router.get("/me/memories", requireAuth, async (req, res, next) => {
+	res.set("Cache-Control", "no-store");
+	try {
+		res.json(await getMemories(req.user.id, req.query.page));
 	} catch (err) {
 		next(err);
 	}
