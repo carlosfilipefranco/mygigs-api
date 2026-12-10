@@ -1,5 +1,6 @@
 const { festivalName } = require("./concertFestival");
 const db = require('./db');
+const editorial = require('./editorialCatalogue');
 const { catalogFilter, gigDates, eventDates } = require('./catalogFilters');
 const reviewPreview = require('./reviewPreview');
 const gigReviews = require('./gigReviews');
@@ -10,7 +11,7 @@ function eventType(input = '1') {
 	return Number(input);
 }
 
-function selection(kind, type, userId, geography = {}, { target = null, search = null, recent = false, limit = 12, offset = 0 } = {}) {
+function selection(kind, type, userId, geography = {}, { target = null, search = null, recent = false, limit = 12, offset = 0, includeDrafts = false } = {}) {
 	const params = [];
 	if (kind === 'gig') {
 		const geo = catalogFilter(geography, 'g.city_id', ...gigDates('g'));
@@ -33,10 +34,15 @@ function selection(kind, type, userId, geography = {}, { target = null, search =
 			WHERE ${filters.join(' AND ')}${geo.clause}
 			ORDER BY g.id DESC LIMIT ${target ? 1 : limit}${!target && offset ? ` OFFSET ${offset}` : ''}`, params);
 	}
+	if (kind === 'reportage') {
+		const query = editorial.reportageQuery({type,geography,search,target,includeDrafts});
+		return db.query(`${query.sql} ORDER BY id DESC LIMIT ${target ? 1 : limit} OFFSET ${target ? 0 : offset}`,query.params);
+	}
 	if (kind === 'review') {
-		return gigReviews.getReviews({ type, geography, mediaId: target, search, recent: true,
-			limit: target ? 1 : limit, offset: target ? 0 : offset }).then(rows => rows.map(row => ({
-			...row, kind: 'review', title: row.artist, image: row.artist_image
+		if (!target) return editorial.list({type,...geography},{includeDrafts,search,size:limit,offset}).then(result => result.data.map(row => ({...row,title:row.title || row.artist,image:row.image || row.artist_image})));
+		return gigReviews.getReviews({type,geography,mediaId:target,limit:1}).then(rows => Promise.all(rows.map(async row => {
+			const preview = await reviewPreview.getPreview(row.url);
+			return {...row,kind:'review',title:preview.title || row.artist,image:preview.image || row.artist_image,publisher:preview.site_name};
 		})));
 	}
 	if (kind === 'photo') {
@@ -82,25 +88,25 @@ function selection(kind, type, userId, geography = {}, { target = null, search =
 		ORDER BY ${orderBy} LIMIT ${target ? 1 : limit}${!target && offset ? ` OFFSET ${offset}` : ''}`, params);
 }
 
-async function getFeatured(type, userId = null, geography = {}) {
+async function getFeatured(type, userId = null, geography = {}, includeDrafts = false) {
 	const rows = await db.query('SELECT target_kind, target_id FROM home_featured WHERE event_type = ?', [type]);
 	if (!rows.length) return null;
-	const items = await selection(rows[0].target_kind, type, userId, geography, { target: rows[0].target_id });
+	const items = await selection(rows[0].target_kind, type, userId, geography, { target: rows[0].target_id, includeDrafts });
 	return items[0] || null;
 }
 
-async function getSelections(type, userId = null, geography = {}) {
-	const rows = await db.query('SELECT slot, target_id FROM home_slide_selection WHERE event_type = ?', [type]);
+async function getSelections(type, userId = null, geography = {}, includeDrafts = false) {
+	const rows = await db.query('SELECT slot, target_id, COALESCE(target_kind,slot) target_kind FROM home_slide_selection WHERE event_type = ?', [type]);
 	const selections = { edition: null, photo: null, review: null };
 	await Promise.all(rows.filter(row => Object.hasOwn(selections, row.slot) && !(type === 2 && row.slot === 'edition')).map(async row => {
-		const items = await selection(row.slot, type, userId, geography, { target: row.target_id });
+		const items = await selection(row.target_kind, type, userId, geography, { target: row.target_id, includeDrafts });
 		selections[row.slot] = items[0] || null;
 	}));
 	return selections;
 }
 
 async function configuration(type, userId = null) {
-	const [featured, selections] = await Promise.all([getFeatured(type, userId), getSelections(type, userId)]);
+	const [featured, selections] = await Promise.all([getFeatured(type, userId, {}, true), getSelections(type, userId, {}, true)]);
 	return { featured, selections };
 }
 
@@ -150,13 +156,13 @@ async function recentAdditions(geography = {}) {
 async function options(input = {}) {
 	const type = eventType(input.type);
 	const kind = input.kind || 'gig';
-	if (!['gig', 'edition', 'photo', 'review'].includes(kind) || (type === 2 && kind === 'edition')) {
+	if (!['gig', 'edition', 'photo', 'review', 'reportage'].includes(kind) || (type === 2 && kind === 'edition')) {
 		throw Object.assign(new Error('Tipo de conteúdo inválido.'), { statusCode: 400 });
 	}
 	const search = typeof input.search === 'string' ? input.search.trim().slice(0, 150) : '';
 	const page = Number(input.page || 1);
 	if (!Number.isSafeInteger(page) || page < 1 || page > 100000) throw Object.assign(new Error('Página inválida.'), { statusCode: 400 });
-	const rows = await selection(kind, type, null, {}, { search, limit: 13, offset: (page - 1) * 12 });
+	const rows = await selection(kind, type, null, {}, { search, limit: 13, offset: (page - 1) * 12, includeDrafts: true });
 	return { data: rows.slice(0, 12), hasMore: rows.length > 12, page };
 }
 
@@ -172,13 +178,13 @@ async function save(input = {}, userId) {
 		return configuration(type, userId);
 	}
 	const target = Number(input.target_id);
-	const allowed = slot === 'featured' ? ['gig', ...(type === 1 ? ['edition'] : [])] : [slot];
+	const allowed = slot === 'featured' ? ['gig','review','reportage', ...(type === 1 ? ['edition'] : [])] : slot === 'review' ? ['review','reportage'] : [slot];
 	if (!allowed.includes(input.kind) || !Number.isSafeInteger(target) || target < 1) {
 		throw Object.assign(new Error('Escolhe um conteúdo do tipo deste slide.'), { statusCode: 400 });
 	}
-	const rows = await selection(input.kind, type, userId, {}, { target });
+	const rows = await selection(input.kind, type, userId, {}, { target, includeDrafts: true });
 	if (!rows.length) throw Object.assign(new Error('O conteúdo escolhido já não está disponível.'), { statusCode: 404 });
-	if (slot === 'review') {
+	if (input.kind === 'review') {
 		try { reviewPreview.normalizeUrl(rows[0].url); }
 		catch { throw Object.assign(new Error('A ligação desta crítica não é válida.'), { statusCode: 400 }); }
 	}
@@ -187,8 +193,8 @@ async function save(input = {}, userId) {
 			VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE target_kind = VALUES(target_kind), target_id = VALUES(target_id), updated_by = VALUES(updated_by)`,
 			[type, input.kind, target, userId]);
 	} else {
-		await db.query(`INSERT INTO home_slide_selection (event_type, slot, target_id, updated_by) VALUES (?, ?, ?, ?)
-			ON DUPLICATE KEY UPDATE target_id = VALUES(target_id), updated_by = VALUES(updated_by)`, [type, slot, target, userId]);
+		await db.query(`INSERT INTO home_slide_selection (event_type, slot, target_id, updated_by, target_kind) VALUES (?, ?, ?, ?, ?)
+			ON DUPLICATE KEY UPDATE target_id = VALUES(target_id), updated_by = VALUES(updated_by), target_kind = VALUES(target_kind)`, [type, slot, target, userId, input.kind]);
 	}
 	return configuration(type, userId);
 }

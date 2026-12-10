@@ -8,6 +8,13 @@ const dateFormatter = new Intl.DateTimeFormat("pt-PT", { day: "numeric", month: 
 
 // Only public catalogue fields are selected; these queries never load user activity.
 const sources = {
+	reportagens: {
+		slug: true, alias: "r", where: "r.status='published'",
+		select: `r.id,r.title AS name,r.slug,r.summary,r.publisher,r.text_authors,r.source_url,r.source_profile_url,
+			DATE_FORMAT(r.published_at,'%Y-%m-%dT%H:%i:%sZ') AS published_at,
+			(SELECT rp.url FROM reportage_photo rp WHERE rp.reportage_id=r.id ORDER BY rp.sort_order,rp.id LIMIT 1) AS image`,
+		from: "reportage r"
+	},
 	promotoras: {
 		slug: true, alias: "p",
 		select: "p.id, p.name, p.slug, p.image, p.city, p.description, p.email, p.website, p.social_links",
@@ -99,9 +106,13 @@ function makePage(type, row, siteOrigin, apiOrigin) {
 	const path = `/${type}/${source.slug ? identifier(row) : row.id}`;
 	const aliases = source.slug && path !== `/${type}/${row.id}` ? [`/${type}/${row.id}`] : [];
 	const links = [{ path: `/${type === "edicoes" ? "festivais" : type}`, label: type === "edicoes" ? "Ver festivais" : `Ver ${type === "locais" ? "locais" : type}` }];
+	if (type === "reportagens") links[0] = { path: "/criticas", label: "Ver críticas e reportagens" };
 	let title;
 	let summary;
-	if (type === "concertos") {
+	if (type === "reportagens") {
+		title = `${name} · ${text(row.publisher)}`;
+		summary = text(row.summary) || `${name}: reportagem de ${text(row.publisher)}, com texto de ${text(row.text_authors)}. Lê o conteúdo original republicado com autorização Na Grade.`;
+	} else if (type === "concertos") {
 		const kind = Number(row.type) === 2 ? "Espetáculo" : "Concerto";
 		const schedule = date || `Dia por anunciar${row.edition_date_start ? ` · ${formatPeriod(row.edition_date_start, row.edition_date_end)}` : ""}`;
 		title = [name, text(row.festival_name) || text(row.venue), schedule].filter(Boolean).join(" · ");
@@ -135,7 +146,11 @@ function makePage(type, row, siteOrigin, apiOrigin) {
 	const description = summary.length > 190 ? `${summary.slice(0, 186).replace(/\s+\S*$/, "")}…` : summary;
 	return {
 		path, aliases, title: `${title} | Na Grade`, description, image, heading: name, summary, links,
-		structuredData: { "@context": "https://schema.org", "@type": "WebPage", name: title, description, url: `${siteOrigin}${path}`, image, inLanguage: "pt-PT", ...(type === "promotoras" ? { mainEntity: {
+		structuredData: { "@context": "https://schema.org", "@type": "WebPage", name: title, description, url: `${siteOrigin}${path}`, image, inLanguage: "pt-PT", ...(type === "reportagens" ? { mainEntity: {
+			"@type": "Article", headline: name, description, image, inLanguage: "pt-PT", datePublished: row.published_at,
+			author: { "@type": "Person", name: row.text_authors }, publisher: { "@type": "Organization", name: row.publisher, url: row.source_profile_url },
+			isBasedOn: row.source_url, mainEntityOfPage: `${siteOrigin}${path}`
+		} } : {}), ...(type === "promotoras" ? { mainEntity: {
 			"@type": "Organization", "@id": `${siteOrigin}${path}#organization`, name, description,
 			url: `${siteOrigin}${path}`, ...(row.image ? { logo: image } : {}), ...(row.email ? { email: row.email } : {}),
 			sameAs: [row.website, ...(typeof row.social_links === 'string' ? JSON.parse(row.social_links) : row.social_links || []).map(link => link.url)].filter(Boolean)
@@ -145,7 +160,8 @@ function makePage(type, row, siteOrigin, apiOrigin) {
 
 async function rowsFor(type, id) {
 	const source = sources[type];
-	return db.query(`SELECT ${source.select} FROM ${source.from}${id ? ` WHERE ${source.alias}.id = ?` : ""} ORDER BY ${source.alias}.id`, id ? [id] : []);
+	const filters = [source.where, id ? `${source.alias}.id = ?` : null].filter(Boolean);
+	return db.query(`SELECT ${source.select} FROM ${source.from}${filters.length ? ' WHERE '+filters.join(' AND ') : ''} ORDER BY ${source.alias}.id`, id ? [id] : []);
 }
 
 function origins(siteUrl, apiUrl) {

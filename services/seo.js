@@ -1,6 +1,6 @@
 const { getAllPageMetadata } = require("./seoMetadata");
 
-const STATIC_PATHS = ["/", "/concertos", "/eventos", "/artistas", "/festivais", "/locais", "/promotoras", "/pesquisa", "/contacto", "/privacidade", "/termos"];
+const STATIC_PATHS = ["/", "/concertos", "/eventos", "/artistas", "/festivais", "/locais", "/promotoras", "/criticas", "/pesquisa", "/contacto", "/privacidade", "/termos"];
 
 function escapeXml(value) {
 	return String(value)

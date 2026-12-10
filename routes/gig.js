@@ -56,7 +56,7 @@ router.get("/media/latest", async (req, res, next) => {
 
 router.get("/reviews", async (req, res, next) => {
 	try {
-		res.json(await gig.getReviews(req.query.page, req.query.type, req.query));
+		res.set('Cache-Control','no-store').json(await require('../services/editorialCatalogue').list(req.query));
 	} catch (err) {
 		next(err);
 	}

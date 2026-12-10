@@ -2,9 +2,16 @@ const { festivalName } = require("./concertFestival");
 const db = require("./db");
 const { catalogFilter, gigDates } = require("./catalogFilters");
 
+function articleKeySql(column) {
+	const cleanUrl = `TRIM(SUBSTRING_INDEX(${column}, '#', 1))`;
+	const withoutTracking = `REGEXP_REPLACE(${cleanUrl}, '([?&])(utm_[^=&]+|fbclid|gclid)=[^&#]*', '$1')`;
+	const separators = `REGEXP_REPLACE(REPLACE(REGEXP_REPLACE(${withoutTracking}, '&+', '&'), '?&', '?'), '[?&]+$', '')`;
+	return `REGEXP_REPLACE(REGEXP_REPLACE(${separators}, '^https?://(www[.])?', ''), '^([^?]*?)/+([?]|$)', '$1$2') COLLATE utf8mb4_bin`;
+}
+
 // Os links continuam nos concertos. As listagens e o evento apresentam cada artigo uma vez.
-async function getReviews({ type = 1, geography = {}, eventId = null, mediaId = null,
-	search = "", limit = 21, offset = 0, recent = false } = {}) {
+function buildReviewQuery({ type = 1, geography = {}, eventId = null, mediaId = null,
+	search = "", limit = 21, offset = 0, recent = false, paginate = true } = {}) {
 	if (![1, 2].includes(Number(type))) throw Object.assign(new Error("Tipo de espetáculo inválido."), { statusCode: 400 });
 	if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100 || !Number.isSafeInteger(offset) || offset < 0) throw new Error("Paginação inválida.");
 	const geo = catalogFilter(geography, "g.city_id", ...gigDates("g"));
@@ -18,11 +25,8 @@ async function getReviews({ type = 1, geography = {}, eventId = null, mediaId = 
 	}
 	params.push(...geo.params);
 	// Retirar apenas tracking; os parâmetros que identificam artigos diferentes são preservados.
-	const cleanUrl = "TRIM(SUBSTRING_INDEX(gm.url, '#', 1))";
-	const withoutTracking = `REGEXP_REPLACE(${cleanUrl}, '([?&])(utm_[^=&]+|fbclid|gclid)=[^&#]*', '$1')`;
-	const separators = `REGEXP_REPLACE(REPLACE(REGEXP_REPLACE(${withoutTracking}, '&+', '&'), '?&', '?'), '[?&]+$', '')`;
-	const articleKey = `REGEXP_REPLACE(REGEXP_REPLACE(${separators}, '^https?://(www[.])?', ''), '^([^?]*?)/+([?]|$)', '$1$2') COLLATE utf8mb4_bin`;
-	return db.query(`WITH candidates AS (
+	const articleKey = articleKeySql('gm.url');
+	return {sql: `WITH candidates AS (
 		SELECT gm.id, gm.url, gm.gig_id, u.public_id AS user_public_id, u.name AS user_name,
 			COALESCE(hg.id, g.id) AS reference_gig_id, DATE_FORMAT(COALESCE(hg.date, g.date), '%Y-%m-%d') AS date,
 			COALESCE(ha.name, a.name) AS artist, COALESCE(ha.image, a.image) AS artist_image,
@@ -50,10 +54,12 @@ async function getReviews({ type = 1, geography = {}, eventId = null, mediaId = 
 		FROM candidates
 	)
 	SELECT id, url, gig_id, reference_gig_id, user_public_id, user_name, date, artist, artist_image,
-		event_id, event_name, event_slug, festival_name, venue, city
+		event_id, event_name, event_slug, festival_name, venue, city, article_key
 	FROM ranked WHERE article_rank = 1
 	ORDER BY ${recent ? "latest_media_id DESC, id DESC" : "date DESC, reference_gig_id DESC, id DESC"}
-	LIMIT ${limit} OFFSET ${offset}`, params);
+	${paginate ? `LIMIT ${limit} OFFSET ${offset}` : ''}`, params};
 }
 
-module.exports = { getReviews };
+async function getReviews(options) { const query = buildReviewQuery(options); return db.query(query.sql,query.params); }
+
+module.exports = { getReviews, buildReviewQuery, articleKeySql };

@@ -85,6 +85,7 @@ app.use("/", seo);
 // ------------------
 // API ROUTES
 // ------------------
+app.use("/api/reportage", require("./routes/reportage"));
 app.use("/api/promoter", require("./routes/promoter"));
 app.use("/api/event-details", require("./routes/eventDetails"));
 app.use("/api/artist", artist);

@@ -1,0 +1,12 @@
+const router=require('express').Router();
+const reportage=require('../services/reportage');
+const {requireAdmin}=require('../middleware/auth');
+router.get('/',async(req,res,next)=>{try{res.set('Cache-Control','no-store');res.json(await reportage.list({page:req.query.page,search:req.query.search}));}catch(e){next(e);}});
+router.get('/admin',requireAdmin,async(req,res,next)=>{try{res.set('Cache-Control','no-store');res.json(await reportage.list({page:req.query.page,search:req.query.search,admin:true}));}catch(e){next(e);}});
+router.get('/admin/:id',requireAdmin,async(req,res,next)=>{try{res.set('Cache-Control','no-store');res.json(await reportage.get(req.params.id,true));}catch(e){next(e);}});
+router.get('/concerts',requireAdmin,async(req,res,next)=>{try{const ids=req.query.ids?String(req.query.ids).split(',').map(Number):[];res.json(await reportage.concerts(req.query.search,ids));}catch(e){next(e);}});
+router.get('/for/:type/:id',async(req,res,next)=>{try{res.set('Cache-Control','no-store');res.json(await reportage.list({page:req.query.page,entityType:req.params.type,entityId:req.params.id}));}catch(e){next(e);}});
+router.post('/',requireAdmin,async(req,res,next)=>{try{res.set('Cache-Control','no-store');res.status(201).json(await reportage.save(null,req.body,req.user.id));}catch(e){next(e);}});
+router.put('/:id',requireAdmin,async(req,res,next)=>{try{res.set('Cache-Control','no-store');res.json(await reportage.save(req.params.id,req.body,req.user.id));}catch(e){next(e);}});
+router.get('/:id',async(req,res,next)=>{try{res.set('Cache-Control','no-store');res.json(await reportage.get(req.params.id));}catch(e){next(e);}});
+module.exports=router;
